@@ -4,5 +4,7 @@
 // (G-PHY workarounds, the B/G noise sample) and initvals are for the B/G PHY
 // of corerev 5; corerev 11 (N-PHY) shares the hardware profile, not the PHY.
 
+IFNDEF @CoreRev
 	.corerev 5
+ENDIF
 	INCLUDE	openfwwf.asm

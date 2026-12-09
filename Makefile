@@ -4,23 +4,25 @@ VCHIP	?= ../b43-tools/interpreter
 VENDOR	?=
 FLAGS	= -I include -I common -e .fw -W
 
-all: $(OUT)/ucode5.fw $(OUT)/ucode16.fw $(OUT)/ucode24.fw $(OUT)/ucode42.fw
+REVS05	= 5
+REVS15	= 16
+REVS24	= 24 29 30 32 34
+REVS40	= 42
+FW05	= $(REVS05:%=$(OUT)/ucode%.fw)
+FW15	= $(REVS15:%=$(OUT)/ucode%.fw)
+FW24	= $(REVS24:%=$(OUT)/ucode%.fw)
+FW40	= $(REVS40:%=$(OUT)/ucode%.fw)
 
-$(OUT)/ucode5.fw: family/rev05-14/ucode.asm include/* common/*
-	@mkdir -p $(OUT)
-	$(B43MASM) $< $@ $(FLAGS) -m $(OUT)/ucode5.map -s
+all: $(FW05) $(FW15) $(FW24) $(FW40)
 
-$(OUT)/ucode16.fw: family/rev15-23/ucode.asm include/* common/*
-	@mkdir -p $(OUT)
-	$(B43MASM) $< $@ $(FLAGS) -m $(OUT)/ucode16.map -s
+$(FW05): $(OUT)/ucode%.fw: family/rev05-14/ucode.asm include/* common/*
+$(FW15): $(OUT)/ucode%.fw: family/rev15-23/ucode.asm include/* common/*
+$(FW24): $(OUT)/ucode%.fw: family/rev24-39/ucode.asm include/* common/*
+$(FW40): $(OUT)/ucode%.fw: family/rev40plus/ucode.asm include/* common/*
 
-$(OUT)/ucode24.fw: family/rev24-39/ucode.asm include/* common/*
+$(OUT)/ucode%.fw:
 	@mkdir -p $(OUT)
-	$(B43MASM) $< $@ $(FLAGS) -m $(OUT)/ucode24.map -s
-
-$(OUT)/ucode42.fw: family/rev40plus/ucode.asm include/* common/*
-	@mkdir -p $(OUT)
-	$(B43MASM) $< $@ $(FLAGS) -m $(OUT)/ucode42.map -s
+	$(B43MASM) $< $@ $(FLAGS) -r $* -m $(OUT)/ucode$*.map -s
 
 check: all
 	python3 tools/vchipcheck.py $(VCHIP) $(OUT) $(VENDOR)

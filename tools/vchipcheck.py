@@ -57,8 +57,10 @@ DRAFTS = (                        # draft, corerev, PHY type, vendor initvals
     ("ucode5", 5, 0x02, None),
     ("ucode16", 16, 0x04, "n0initvals16"),
     ("ucode24", 24, 0x04, "n0initvals24"),
-    ("ucode24", 29, 0x07, "ht0initvals29"),
-    ("ucode24", 30, 0x04, "n16initvals30"),
+    ("ucode29", 29, 0x07, "ht0initvals29"),
+    ("ucode30", 30, 0x04, "n16initvals30"),
+    ("ucode32", 32, 0x04, "n18initvals32"),
+    ("ucode34", 34, 0x04, "n19initvals34"),
     ("ucode42", 42, 0x0B, "ac1initvals42"),
 )
 KNOWN = {                         # (corerev or "*", check): reason

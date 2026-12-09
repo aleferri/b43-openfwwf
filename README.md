@@ -8,7 +8,7 @@ profile of the vchip branch (`interpreter/core.py`, `STATUS.md`, as of
 
     family/rev05-14/ucode.asm   corerev 5..14, arch5   built as corerev 5
     family/rev15-23/ucode.asm   corerev 15..23, arch15 built as corerev 16
-    family/rev24-39/ucode.asm   corerev 24..39, arch15 built as corerev 24
+    family/rev24-39/ucode.asm   corerev 24..39, arch15 built as corerev 24, 29, 30, 32, 34
     family/rev40plus/ucode.asm  corerev 40..,   arch15 built as corerev 42
     common/openfwwf.asm         the state machine, OpenFWWF's ucode5.asm
     common/initvals.asm         OpenFWWF's corerev 5 initvals
@@ -21,7 +21,9 @@ profile of the vchip branch (`interpreter/core.py`, `STATUS.md`, as of
     make check VCHIP=path/to/vchip/interpreter VENDOR=path/to/fwcutter/out/b43
 
 Each family file lists, at its top, what is known not to fit that
-generation yet.
+generation yet. `make` builds each with `-r` for the core revisions in
+the Makefile's REVS lists; what differs within a family, such as the RX
+copy lead, is decided at build time from `@CoreRev`.
 
 
 Provenance
@@ -39,8 +41,9 @@ beacon's template TX pointer and the TIM's template cells (in 4-byte cells
 on arch15, through spr0B2 from corerev 40), the RX buffer release at the
 MAC header (FIFOCTL1 bit 7 from corerev 24), the RX copy set at every MAC
 enable on arch15 (its offset and length whatever the initvals left, up to
-SHM_RXHDR, the frame a word into it with the HT, LCN40 and AC PHYs), and from corerev 40 the address
-match through the AMT lookup and the RX DMA (spr290).
+SHM_RXHDR, the frame a word into it on corerev 26, 29 and from 32), and
+from corerev 40 the address match through the AMT lookup and the RX DMA
+(spr290).
 
 
 Checked
@@ -48,8 +51,8 @@ Checked
 
 - The corerev 5 draft, ucode and both initvals, is byte-identical to OpenFWWF
   built by b43-asm.
-- All four assemble with `-W`: 1190 instructions on corerev 5, 1201 on 16
-  and 24, 1206 on 42.
+- All assemble with `-W`: 1190 instructions on corerev 5, 1197 on 16 to
+  34, 1202 on 42.
 - Every hw.inc macro assembles for corerev 5, 16, 24 and 42.
 - On the vchip interpreter, each draft as the core revisions of
   `tools/vchipcheck.py`'s DRAFTS with their core.py profiles (`make check`;
@@ -60,23 +63,23 @@ Checked
   their revision and PHY from there; without it OpenFWWF's corerev 5 ones,
   which the model runs on and no such chip would. With VENDOR:
 
-        check      5        16       24       24 as 29  24 as 30  42
-        initvals   b0g0     n0       n0       ht0       n16       ac1
-        boot       PASS     PASS     PASS     PASS      PASS      PASS
-        beacon     PASS     PASS     PASS     PASS      PASS      PASS
-        template   PASS     PASS     PASS     PASS      PASS      SKIP   beacon bytes not modelled on 40+
-        seq        PASS     PASS     PASS     PASS      PASS      SKIP
-        tim        PASS     PASS     PASS     PASS      PASS      PASS
-        rx         PASS     PASS     PASS     PASS      PASS      PASS
-        rx-fcs     PASS     PASS     PASS     PASS      PASS      PASS
-        rx-other   PASS     PASS     PASS     PASS      PASS      PASS
-        rx-long    PASS     PASS     PASS     PASS      PASS      PASS
-        rx-hdr     XFAIL    PASS     PASS     PASS      PASS      PASS   copy length out of reset
-        rx-chip    PASS     PASS     PASS     PASS      PASS      PASS
-        rx-ver     PASS     PASS     PASS     PASS      PASS      PASS
-        rx-ack     PASS     PASS     PASS     PASS      PASS      PASS
-        rx-offset  SKIP     PASS     PASS     PASS      PASS      PASS
-        rts        XFAIL    XFAIL    XFAIL    XFAIL     XFAIL     XFAIL  OpenFWWF answers no RTS
+        check      5      16     24     29     30     32     34     42
+        initvals   b0g0   n0     n0     ht0    n16    n18    n19    ac1
+        boot       PASS   PASS   PASS   PASS   PASS   PASS   PASS   PASS
+        beacon     PASS   PASS   PASS   PASS   PASS   PASS   PASS   PASS
+        template   PASS   PASS   PASS   PASS   PASS   PASS   PASS   SKIP   beacon bytes not modelled on 40+
+        seq        PASS   PASS   PASS   PASS   PASS   PASS   PASS   SKIP
+        tim        PASS   PASS   PASS   PASS   PASS   PASS   PASS   PASS
+        rx         PASS   PASS   PASS   PASS   PASS   PASS   PASS   PASS
+        rx-fcs     PASS   PASS   PASS   PASS   PASS   PASS   PASS   PASS
+        rx-other   PASS   PASS   PASS   PASS   PASS   PASS   PASS   PASS
+        rx-long    PASS   PASS   PASS   PASS   PASS   PASS   PASS   PASS
+        rx-hdr     XFAIL  PASS   PASS   PASS   PASS   PASS   PASS   PASS   copy length out of reset
+        rx-chip    PASS   PASS   PASS   PASS   PASS   PASS   PASS   PASS
+        rx-ver     PASS   PASS   PASS   PASS   PASS   PASS   PASS   PASS
+        rx-ack     PASS   PASS   PASS   PASS   PASS   PASS   PASS   PASS
+        rx-offset  SKIP   PASS   PASS   PASS   PASS   PASS   PASS   PASS
+        rts        XFAIL  XFAIL  XFAIL  XFAIL  XFAIL  XFAIL  XFAIL  XFAIL   OpenFWWF answers no RTS
 
   On corerev 5 the copy length is the model's reset value (0xA8), which
   OpenFWWF's initvals leave: past SHM_RXHDR. On corerev 30 the RX header's

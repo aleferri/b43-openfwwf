@@ -172,15 +172,10 @@ rxe:	jnzx	0, RXE_SUSPEND_BIT, RXE_FIFOCTL1, 0x000, rxe
 // corerev 40 the RX DMA. On arch5 the initvals set the copy and init sets
 // SPR_BASE1.
 rx_resume MACRO tmp:=<r63>
-	LOCAL lead, done
 IF FAMILY GE 15
 	mov	SHM_RXHEADER, SPR_RXE_Copy_Offset
-	mov	SHM_RXHEADER, SPR_BASE1
-	je	[SHM_PHYTYPE], PHYTYPE_HT, lead
-	je	[SHM_PHYTYPE], PHYTYPE_LCN40, lead
-	jne	[SHM_PHYTYPE], PHYTYPE_AC, done
-lead:	add	SPR_BASE1, 0x001, SPR_BASE1
-done:	mov	SHM_RXHDR, tmp
+	mov	SHM_RXHEADER + RX_COPY_LEAD, SPR_BASE1
+	mov	SHM_RXHDR, tmp
 	sub	tmp, SPR_BASE1, SPR_RXE_Copy_Length
 	sl	SPR_RXE_Copy_Length, 0x001, SPR_RXE_Copy_Length
 ENDIF

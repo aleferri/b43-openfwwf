@@ -22,8 +22,9 @@
 //            bit 0), conditions 0x61, 0x63
 //
 // From corerev 40 condition 0x63 also holds for a broadcast addr3. With the
-// HT, LCN40 and AC PHYs the frame starts a word into the RX copy (rxe.py's
-// copy_lead(), ucode26/29/33/40/42).
+// core revisions of RX_COPY_LEAD the frame starts a word into the RX copy:
+// the vendor ucode's off1 against its initvals' copy offset, 832.127 (the
+// vchip branch's core.py copy_lead()), whatever the PHY.
 //
 // Revisions other than 5, 11, 16, 22, 24, 26, 29, 30, 40, 42, 49 get the
 // profile of their generation without having been read from a ucode.
@@ -102,9 +103,11 @@ RXE_LOOKUP	EQU spr260
 RXE_LOOKUP_DONE	EQU spr271
 RXE_DMA		EQU spr290
 ENDIF
-PHYTYPE_HT	EQU 0x7			/* b43's B43_PHYTYPE_* */
-PHYTYPE_LCN40	EQU 0xA
-PHYTYPE_AC	EQU 0xB
+IF @CoreRev EQ 26 OR @CoreRev EQ 29 OR @CoreRev GE 32
+RX_COPY_LEAD	EQU 1
+ELSE
+RX_COPY_LEAD	EQU 0
+ENDIF
 IF FAMILY GE 15
 CORECTL		EQU spr078		/* brcmsmac psm_corectlsts */
 CORECTL_REQ_BIT	EQU 5

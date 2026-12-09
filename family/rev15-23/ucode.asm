@@ -10,5 +10,7 @@
 //   are leads, not guarantees;
 // - initvals must come from the vendor driver of the same revision.
 
+IFNDEF @CoreRev
 	.corerev 16
+ENDIF
 	INCLUDE	openfwwf.asm

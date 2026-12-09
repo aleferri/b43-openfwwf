@@ -15,5 +15,7 @@
 //   ABI that OpenFWWF implements;
 // - initvals must come from the vendor driver of the same revision.
 
+IFNDEF @CoreRev
 	.corerev 42
+ENDIF
 	INCLUDE	openfwwf.asm

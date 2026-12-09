@@ -11,5 +11,7 @@
 // - SPR and condition names are OpenFWWF's corerev 5 ones;
 // - initvals must come from the vendor driver of the same revision.
 
+IFNDEF @CoreRev
 	.corerev 24
+ENDIF
 	INCLUDE	openfwwf.asm
