@@ -640,6 +640,7 @@ INCLUDE "hw.inc"
 		jnext	COND_NEED_BEACON, dont_need_beacon
 	need_response_frame:
 		orx	1, 0, 0x000, SPR_BRC, SPR_BRC /* SPR_BRC = SPR_BRC & ~(COND_NEED_BEACON | COND_NEED_RESPONSEFR) */
+		tx_disarm
 		jext	COND_TRUE, state_machine_start
 	dont_need_beacon:
 		mov	DEFAULT_RETRY_LIMIT, SHORT_RETRY_LIMIT
@@ -1280,6 +1281,7 @@ INCLUDE "hw.inc"
 		jnext	COND_MACEN, wait_for_mac_to_disable
 		mov	0x0002, [SHM_UCODESTAT] /* shm_debug_status = DBGST_ACTIVE */
 		rx_resume
+		tx_resume
 		srx	0, 15, SPR_MAC_CTLHI, 0x000, GLOBAL_FLAGS_REG1 /* GLOBAL_FLAGS_REG1 = ((SPR_MAC_Control_High) >> 15) & GMODE */
 		mov	0x0301, SPR_WEP_0x50 /* SPR_WEP_0x50 = 0x0301 */
 		mov	0x8300, SPR_WEP_CTL /* Disable hardware crypto */

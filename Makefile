@@ -4,7 +4,7 @@ VCHIP	?= ../b43-tools/interpreter
 VENDOR	?=
 FLAGS	= -I include -I common -e .fw -W
 
-REVS05	= 5
+REVS05	= 5 11
 REVS15	= 16
 REVS24	= 24 29 30 32 34
 REVS40	= 42

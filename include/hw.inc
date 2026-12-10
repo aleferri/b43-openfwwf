@@ -159,6 +159,16 @@ cell1:	jnzx	0, TPL_WRITE_BIT, TPL_PTR, 0x000, cell1
 ENDIF
 	ENDM
 
+// After a beacon or a response has gone out: the TX engine disarmed, so that
+// check_tx_data takes the next frame of the FIFOs. OpenFWWF leaves bit 0 of
+// TXE0_CTL set there, and the model raises COND_TX_NOW only when the bit is
+// set anew: a queued frame waited for a received one that cleared it.
+tx_disarm MACRO
+IF OPENFWWF_REV EQ 0
+	orx	0, 0, 0x000, SPR_TXE0_CTL, SPR_TXE0_CTL
+ENDIF
+	ENDM
+
 // Before a MAC suspend: the RX FIFO suspend, which the hardware acknowledges.
 suspend_handshake MACRO
 	LOCAL rxe
@@ -166,13 +176,13 @@ suspend_handshake MACRO
 rxe:	jnzx	0, RXE_SUSPEND_BIT, RXE_FIFOCTL1, 0x000, rxe
 	ENDM
 
-// At every MAC enable on arch15, whatever offset and length the vendor
+// At every MAC enable from corerev 11, whatever offset and length the vendor
 // initvals left: the RX copy from SHM_RXHEADER up to the RX header, with
 // SPR_BASE1 at the frame's first word in it (family.inc), and from
-// corerev 40 the RX DMA. On arch5 the initvals set the copy and init sets
-// SPR_BASE1.
+// corerev 40 the RX DMA. Up to 10 OpenFWWF's initvals set the copy and init
+// sets SPR_BASE1.
 rx_resume MACRO tmp:=<r63>
-IF FAMILY GE 15
+IF OPENFWWF_REV EQ 0
 	mov	SHM_RXHEADER, SPR_RXE_Copy_Offset
 	mov	SHM_RXHEADER + RX_COPY_LEAD, SPR_BASE1
 	mov	SHM_RXHDR, tmp
@@ -181,6 +191,21 @@ IF FAMILY GE 15
 ENDIF
 IF FAMILY GE 40
 	orx	0, 0, 0x001, RXE_DMA, RXE_DMA
+ENDIF
+	ENDM
+
+// At every MAC enable from corerev 11: OpenFWWF's words past the TX header it
+// copies (sequence number, PHY status, housekeeping) as after its SHM erase,
+// so that load_tx_header_into_shm copies the next header from the FIFO, a
+// frame cut by the suspend starting over. Its SHM is the vendor ucode's too:
+// the initvals of corerev 29 and 32 fill it with a table of their own, whose
+// housekeeping4 bit 1 read as a header loaded.
+tx_resume MACRO
+IF OPENFWWF_REV EQ 0
+	mov	0, [SHM_TXHEADER + TXHDR_RTSSEQCTR]
+	mov	0, [SHM_TXHEADER + TXHDR_RTSPHYSTAT]
+	mov	0, [SHM_TXHEADER + TXHDR_HK4]
+	mov	0, [SHM_TXHEADER + TXHDR_HK5]
 ENDIF
 	ENDM
 

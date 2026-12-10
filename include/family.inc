@@ -8,8 +8,9 @@
 //   40..     arch15  bit 14 start/busy, 13 read      spr030/spr031          0x8001/0x8000 in spr320
 //
 //   corerev  template RAM, RX
-//   5..14    TX pointer (spr0A6) in bytes; the RX copy as the initvals set it,
-//            RA and BSS match as conditions 0x60 and 0x66
+//   5..14    TX pointer (spr0A6) in bytes; the RX copy as the initvals set it
+//            up to corerev 10, from 11 as on 15..23; RA and BSS match as
+//            conditions 0x60 and 0x66
 //   15..23   TX pointer in 4-byte cells; the RX copy set at every MAC enable,
 //            from SHM_RXHEADER up to the RX header (SHM_RXHDR)
 //   24..39   as above; the RX buffer released at the MAC header (FIFOCTL1
@@ -44,6 +45,16 @@ ELSEIF @CoreRev LE 39
 FAMILY		EQU 24
 ELSE
 FAMILY		EQU 40
+ENDIF
+
+// The revisions OpenFWWF was written for, which b43 runs on OpenFWWF's
+// initvals (its initvals5): there the body stays OpenFWWF's. From 11 b43
+// loads the vendor driver's, which set the RX copy and SHM for the vendor
+// ucode.
+IF @CoreRev LE 10
+OPENFWWF_REV	EQU 1
+ELSE
+OPENFWWF_REV	EQU 0
 ENDIF
 
 PHY_ADDR	EQU spr018
