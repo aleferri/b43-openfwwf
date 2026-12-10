@@ -3,8 +3,8 @@ D11 ucode drafts
 
 One draft ucode per PSM generation, built with `b43-masm`, from a common
 body (OpenFWWF) and a hardware layer that follows the per-generation
-profile of the vchip branch (`interpreter/core.py`, `STATUS.md`, commit
-4172b04).
+profile of the vchip branch (`interpreter/core.py`, `STATUS.md`, as of
+84435d6).
 
     family/rev05-14/ucode.asm   corerev 5..14, arch5   built as corerev 5
     family/rev15-23/ucode.asm   corerev 15..23, arch15 built as corerev 16
@@ -13,11 +13,12 @@ profile of the vchip branch (`interpreter/core.py`, `STATUS.md`, commit
     common/openfwwf.asm         the state machine, OpenFWWF's ucode5.asm
     common/initvals.asm         OpenFWWF's corerev 5 initvals
     include/family.inc          the hardware profile of each generation
-    include/hw.inc              call/return, PHY, radio, TX launch, suspend
+    include/hw.inc              call/return, PHY, radio, TX launch, template RAM, RX
     include/*.inc               OpenFWWF's SPR, SHM, condition, register names
-    tools/vchipboot.py          boots the drafts on the vchip interpreter
+    tools/vchipcheck.py         runs the drafts on the vchip interpreter
 
     make B43MASM=path/to/b43-masm
+    make check VCHIP=path/to/vchip/interpreter VENDOR=path/to/fwcutter/out/b43
 
 Each family file lists, at its top, what is known not to fit that
 generation yet.
@@ -33,7 +34,13 @@ GPL v2, as is everything here (COPYING).
 
 The common body differs from OpenFWWF only where `hw.inc` takes over:
 `call`/`ret` (xcall/xret), the PHY routines `sel_phy_reg`/`write_phy_reg`,
-the two 0x0826 TX launches and the RX FIFO suspend before a MAC suspend.
+the two 0x0826 TX launches, the RX FIFO suspend before a MAC suspend, the
+beacon's template TX pointer and the TIM's template cells (in 4-byte cells
+on arch15, through spr0B2 from corerev 40), the RX buffer release at the
+MAC header (FIFOCTL1 bit 7 from corerev 24), the RX copy set at every MAC
+enable on arch15 (its offset and length whatever the initvals left, up to
+SHM_RXHDR, the frame a word into it with the HT, LCN40 and AC PHYs), and from corerev 40 the address
+match through the AMT lookup and the RX DMA (spr290).
 
 
 Checked
@@ -41,26 +48,41 @@ Checked
 
 - The corerev 5 draft, ucode and both initvals, is byte-identical to OpenFWWF
   built by b43-asm.
-- All four assemble with `-W`; the arch15 ones are 1192 instructions, two
-  more than corerev 5 for the CORECTL request at init.
+- All four assemble with `-W`: 1190 instructions on corerev 5, 1201 on 16
+  and 24, 1206 on 42.
 - Every hw.inc macro assembles for corerev 5, 16, 24 and 42.
-- On the vchip interpreter (`tools/vchipboot.py`, the boot and beacon runs of
-  `fwmatrix.py`, each family with its core.py profile). The arch15 drafts use
-  the vendor initvals of their revision, extracted with the vchip branch's
-  b43-fwcutter from the DSL-3580_EU driver (md5 74fc1362..., see
-  interpreter/STATUS.md); they are not part of this archive.
+- On the vchip interpreter, each draft as the core revisions of
+  `tools/vchipcheck.py`'s DRAFTS with their core.py profiles (`make check`;
+  VCHIP the vchip branch's interpreter): boot and beacons as `fwmatrix.py`
+  runs them, the beacon's bytes, and frames received as by `rxframe.py`.
+  VENDOR is b43-fwcutter's output for the DSL-3580_EU driver, not part of
+  this archive (interpreter/STATUS.md); the arch15 drafts take the initvals of
+  their revision and PHY from there; without it OpenFWWF's corerev 5 ones,
+  which the model runs on and no such chip would. With VENDOR:
 
-        draft    initvals          boot                        beacon run
-        ucode5   OpenFWWF b0g0     done, 1 PHY access, idle    3 TBTTs, 9 TX conditions, IRQs 1 4 8
-        ucode16  vendor n0 (16)    done, 1 PHY access, idle    3 TBTTs, 9 TX conditions, IRQs 1 4 8
-        ucode24  vendor n0 (24)    done, 1 PHY access, idle    3 TBTTs, 9 TX conditions, IRQs 1 4 8
-        ucode42  vendor ac1 (42)   done, 1 PHY access, idle    3 TBTTs, 9 TX conditions, IRQs 1 4 8
+        check      5        16       24       24 as 29  24 as 30  42
+        initvals   b0g0     n0       n0       ht0       n16       ac1
+        boot       PASS     PASS     PASS     PASS      PASS      PASS
+        beacon     PASS     PASS     PASS     PASS      PASS      PASS
+        template   PASS     PASS     PASS     PASS      PASS      SKIP   beacon bytes not modelled on 40+
+        seq        PASS     PASS     PASS     PASS      PASS      SKIP
+        tim        PASS     PASS     PASS     PASS      PASS      PASS
+        rx         PASS     PASS     PASS     PASS      PASS      PASS
+        rx-fcs     PASS     PASS     PASS     PASS      PASS      PASS
+        rx-other   PASS     PASS     PASS     PASS      PASS      PASS
+        rx-long    PASS     PASS     PASS     PASS      PASS      PASS
+        rx-hdr     XFAIL    PASS     PASS     PASS      PASS      PASS   copy length out of reset
+        rx-chip    PASS     PASS     PASS     PASS      PASS      PASS
+        rx-ver     PASS     PASS     PASS     PASS      PASS      PASS
+        rx-ack     PASS     PASS     PASS     PASS      PASS      PASS
+        rx-offset  SKIP     PASS     PASS     PASS      PASS      PASS
+        rts        XFAIL    XFAIL    XFAIL    XFAIL     XFAIL     XFAIL  OpenFWWF answers no RTS
 
-  On corerev 42 the PHY access goes through the bit 14 protocol and the
-  beacons start from spr320. This is the interpreter's model of the
-  hardware, measured on nothing but the vendor ucode.
-
-    python3 tools/vchipboot.py VCHIP/interpreter out VENDOR/b43
+  On corerev 5 the copy length is the model's reset value (0xA8), which
+  OpenFWWF's initvals leave: past SHM_RXHDR. On corerev 30 the RX header's
+  frame length is 2 short of the frame, as FRAMELEN is there in the model
+  (rxe.py's framelen_short), and the check takes it so. On corerev 42 a
+  beacon is its launch through spr320: its bytes are not modelled.
 
 CORECTL (spr078) follows the vendor ucode 16..42: requested at init right
 after the PHY clock is enabled (bit 5, then wait for bit 13) and released

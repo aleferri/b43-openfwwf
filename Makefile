@@ -1,5 +1,7 @@
 B43MASM	?= b43-masm
 OUT	?= out
+VCHIP	?= ../b43-tools/interpreter
+VENDOR	?=
 FLAGS	= -I include -I common -e .fw -W
 
 all: $(OUT)/ucode5.fw $(OUT)/ucode16.fw $(OUT)/ucode24.fw $(OUT)/ucode42.fw
@@ -20,7 +22,10 @@ $(OUT)/ucode42.fw: family/rev40plus/ucode.asm include/* common/*
 	@mkdir -p $(OUT)
 	$(B43MASM) $< $@ $(FLAGS) -m $(OUT)/ucode42.map -s
 
+check: all
+	python3 tools/vchipcheck.py $(VCHIP) $(OUT) $(VENDOR)
+
 clean:
 	rm -rf $(OUT)
 
-.PHONY: all clean
+.PHONY: all check clean
