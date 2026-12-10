@@ -61,6 +61,17 @@ TX_LAUNCH_FRAME	EQU 0x8001
 TX_LAUNCH_BCN	EQU 0x8000
 ENDIF
 
+IF FAMILY EQ 5
+TRAM_UNIT	EQU 1			/* bytes a unit of the template TX pointer addresses */
+ELSE
+TRAM_UNIT	EQU 4
+ENDIF
+IF FAMILY GE 40
+TPL_PTR		EQU spr0B2		/* d11.h's XmtTemplatePtr, data in spr0B0/spr0B1 */
+TPL_READ_BIT	EQU 1
+TPL_WRITE_BIT	EQU 0
+ENDIF
+
 RXE_FIFOCTL1	EQU spr004
 RXE_SUSPEND_BIT	EQU 2			/* set before a MAC suspend, the hardware clears it */
 IF FAMILY GE 15

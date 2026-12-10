@@ -440,15 +440,7 @@ INCLUDE "hw.inc"
 	load_beacon_tim:
 		add     GP_REG5, [SHM_TIMBPOS], GP_REG5
 		mov	SHM_BEACON_TIM_PTR, SPR_BASE5
-		sl	SPR_BASE5, 0x001, SPR_TXE0_TX_SHM_ADDR
-		mov	0, SPR_TXE0_SELECT
-		orx     1, 0, 0x000, GP_REG5, SPR_TXE0_Template_TX_Pointer
-		mov	0x0008, SPR_TXE0_TX_COUNT
-		mov     0x0805, SPR_TXE0_SELECT
-	wait_tx_bcn_free:
-		jnext   COND_TX_BUSY, wait_tx_bcn_free
-	wait_tx_bcn_write:
-		jext    COND_TX_BUSY, wait_tx_bcn_write
+		tim_read	GP_REG5
 		sub     CURRENT_DTIM_COUNT, 0x001, CURRENT_DTIM_COUNT
 		mov	0, GP_REG6
 		jgs     CURRENT_DTIM_COUNT, 0x000, not_a_dtim
@@ -474,22 +466,15 @@ INCLUDE "hw.inc"
 		orx     7, 8, CURRENT_DTIM_COUNT, [0x01,off5], [0x01,off5]
 		orx     0, 8, GP_REG6, [0x02,off5], [0x02,off5]
 	end_dtim_update:
-		orx     1, 0, 0x000, GP_REG5, SPR_TXE0_Template_Pointer
-		or      [0x00,off5], 0x000, SPR_TXE0_Template_Data_Low
-		or      [0x01,off5], 0x000, SPR_TXE0_Template_Data_High
-	wait_tmpl_ram:
-        	jnzx    0, 0, SPR_TXE0_Template_Pointer, 0x000, wait_tmpl_ram
-		add     SPR_TXE0_Template_Pointer, 0x004, SPR_TXE0_Template_Pointer
-		or      [0x02,off5], 0x000, SPR_TXE0_Template_Data_Low
-		or      [0x03,off5], 0x000, SPR_TXE0_Template_Data_High
+		tim_write	GP_REG5
 		jg      CURRENT_DTIM_COUNT, 0x000, tx_beacon
 		or      [SHM_DTIMPER], 0x000, CURRENT_DTIM_COUNT
 	tx_beacon:
 		mov	0, SPR_TXE0_SELECT
-		mov	0x0068, SPR_TXE0_Template_TX_Pointer
+		bcn_tx_ptr	0x0068
 		or      [SHM_BTL0], 0x000, SPR_TXE0_TX_COUNT
 		jnzx    0, 7, GLOBAL_FLAGS_REG3, 0x000, bcn_tmpl_off1 /* if (GLOBAL_FLAGS_REG3 & BEACON_TMPL_LOW) */
-		mov	0x0468, SPR_TXE0_Template_TX_Pointer
+		bcn_tx_ptr	0x0468
 		or      [SHM_BTL1], 0x000, SPR_TXE0_TX_COUNT
 	bcn_tmpl_off1:
 		tx_launch	BCN

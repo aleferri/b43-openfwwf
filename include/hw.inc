@@ -101,6 +101,64 @@ tx_launch MACRO kind:=<FRAME>
 	mov	TX_LAUNCH_&kind, TX_LAUNCH_SPR
 	ENDM
 
+// The template TX pointer of a beacon at a byte offset of template RAM.
+bcn_tx_ptr MACRO bytes:REQ
+	mov	(bytes) / TRAM_UNIT, SPR_TXE0_Template_TX_Pointer
+	ENDM
+
+// The two template RAM cells from the byte offset in at (its low two bits
+// ignored) to shared memory at SPR_BASE5: up to corerev 39 the TX engine
+// copies 8 bytes from the template TX pointer, from corerev 40 each cell is
+// read through TPL_PTR.
+tim_read MACRO at:REQ
+	LOCAL free, busy, cell0, cell1
+IF FAMILY LT 40
+	sl	SPR_BASE5, 0x001, SPR_TXE0_TX_SHM_ADDR
+	mov	0, SPR_TXE0_SELECT
+IF FAMILY EQ 5
+	orx	1, 0, 0x000, at, SPR_TXE0_Template_TX_Pointer
+ELSE
+	sr	at, 0x002, SPR_TXE0_Template_TX_Pointer
+ENDIF
+	mov	0x0008, SPR_TXE0_TX_COUNT
+	mov	0x0805, SPR_TXE0_SELECT
+free:	jnext	COND_TX_BUSY, free
+busy:	jext	COND_TX_BUSY, busy
+ELSE
+	orx	1, 0, 1 SHL TPL_READ_BIT, at, TPL_PTR
+cell0:	jnzx	0, TPL_READ_BIT, TPL_PTR, 0x000, cell0
+	or	SPR_TXE0_Template_Data_Low, 0x000, [0x00,off5]
+	or	SPR_TXE0_Template_Data_High, 0x000, [0x01,off5]
+	add	TPL_PTR, 4 + (1 SHL TPL_READ_BIT), TPL_PTR
+cell1:	jnzx	0, TPL_READ_BIT, TPL_PTR, 0x000, cell1
+	or	SPR_TXE0_Template_Data_Low, 0x000, [0x02,off5]
+	or	SPR_TXE0_Template_Data_High, 0x000, [0x03,off5]
+ENDIF
+	ENDM
+
+// The two cells tim_read took, back to template RAM.
+tim_write MACRO at:REQ
+	LOCAL cell0, cell1
+IF FAMILY LT 40
+	orx	1, 0, 0x000, at, SPR_TXE0_Template_Pointer
+	or	[0x00,off5], 0x000, SPR_TXE0_Template_Data_Low
+	or	[0x01,off5], 0x000, SPR_TXE0_Template_Data_High
+cell0:	jnzx	0, 0, SPR_TXE0_Template_Pointer, 0x000, cell0
+	add	SPR_TXE0_Template_Pointer, 0x004, SPR_TXE0_Template_Pointer
+	or	[0x02,off5], 0x000, SPR_TXE0_Template_Data_Low
+	or	[0x03,off5], 0x000, SPR_TXE0_Template_Data_High
+ELSE
+	or	[0x00,off5], 0x000, SPR_TXE0_Template_Data_Low
+	or	[0x01,off5], 0x000, SPR_TXE0_Template_Data_High
+	orx	1, 0, 1 SHL TPL_WRITE_BIT, at, TPL_PTR
+cell0:	jnzx	0, TPL_WRITE_BIT, TPL_PTR, 0x000, cell0
+	or	[0x02,off5], 0x000, SPR_TXE0_Template_Data_Low
+	or	[0x03,off5], 0x000, SPR_TXE0_Template_Data_High
+	add	TPL_PTR, 4 + (1 SHL TPL_WRITE_BIT), TPL_PTR
+cell1:	jnzx	0, TPL_WRITE_BIT, TPL_PTR, 0x000, cell1
+ENDIF
+	ENDM
+
 // Before a MAC suspend: the RX FIFO suspend, which the hardware acknowledges.
 suspend_handshake MACRO
 	LOCAL rxe
