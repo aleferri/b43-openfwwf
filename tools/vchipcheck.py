@@ -15,7 +15,8 @@ core revisions in DRAFTS, and prints a table of checks:
   rx-other   one to another station is not acknowledged
   rx-long    1500 bytes of body, with the RX buffer of the chip (rxe.py's
              RX_BUFFER_CHIP), are pushed whole with a good FCS
-  rx-hdr     the RX header of a frame longer than the RX copy
+  rx-hdr     the RX header of a frame longer than the RX copy, as rx's
+             but for the length and mac_time
   rx-chip    two frames with the chip's RXE behaviours (rxframe.py's
              CHIP_RXE) are both pushed
   rx-ver     a frame of protocol version 1 is not pushed
@@ -23,14 +24,20 @@ core revisions in DRAFTS, and prints a table of checks:
   rx-offset  rx and rx-ack after a MAC suspend and enable with another copy
              offset and length in the RXE, as vendor initvals leave them
   rts        an RTS to the station gets a CTS
+  tx         two data frames queued by the host (txframe.py's, with b43's
+             format 410 TX header) go out as queued, each acknowledged by
+             the peer once sent, and are reported acked
+  tx-noack   a broadcast one, which wants no ACK, is reported once and the
+             unicast one queued behind it goes out and is reported acked
 
 KNOWN lists the failures expected, which show as XFAIL.
 
 Usage: vchipcheck.py VCHIP_INTERPRETER_DIR OUTDIR [VENDOR_B43_DIR]
 
-VENDOR_B43_DIR is b43-fwcutter's output for the DSL-3580_EU driver
-(interpreter/STATUS.md): the arch15 drafts take the initvals of DRAFTS from
-there, else OpenFWWF's corerev 5 ones.
+VENDOR_B43_DIR is the vchip branch's b43-fwcutter output for wl
+6.30.223.271's wlc_hybrid.o_shipped (interpreter/STATUS.md): the drafts from
+corerev 11 take the initvals of DRAFTS from there, else OpenFWWF's corerev 5
+ones.
 """
 import math
 import os
@@ -48,6 +55,7 @@ import fwmatrix  # noqa: E402
 import lockstep  # noqa: E402
 import rxe       # noqa: E402
 import rxframe   # noqa: E402
+import txframe   # noqa: E402
 import vchip     # noqa: E402
 
 OUT = sys.argv[2]
@@ -55,6 +63,7 @@ VENDOR = sys.argv[3] if len(sys.argv) == 4 else None
 
 DRAFTS = (                        # draft, corerev, PHY type, vendor initvals
     ("ucode5", 5, 0x02, None),
+    ("ucode11", 11, 0x04, "n0initvals11"),
     ("ucode16", 16, 0x04, "n0initvals16"),
     ("ucode24", 24, 0x04, "n0initvals24"),
     ("ucode29", 29, 0x07, "ht0initvals29"),
@@ -66,6 +75,8 @@ DRAFTS = (                        # draft, corerev, PHY type, vendor initvals
 KNOWN = {                         # (corerev or "*", check): reason
     (5, "rx-hdr"): "copy length out of reset",
     ("*", "rts"): "OpenFWWF answers no RTS",
+    (5, "tx"): "OpenFWWF leaves the TX engine armed after a beacon",
+    (5, "tx-noack"): "OpenFWWF leaves the TX engine armed after a beacon",
 }
 
 
@@ -81,6 +92,11 @@ TEMPLATES = (0x068, 0x468)
 SHM_DTIMPER, SHM_BTL0, SHM_BTL1, SHM_TIMBPOS = 0x012, 0x018, 0x01A, 0x01E
 DTIM_PERIOD = 3
 SEQ = 28                          # the sequence control's byte, PLCP included
+# The longest nap, as vchipd caps it in place of the wake-ups the model does
+# not know: OpenFWWF naps with SPR_MAC_MAX_NAP 0xFFFF in loops that wait on
+# the TSF (tx_end_completed, with COND_TX_DONE held: no MAC suspend until it
+# goes).
+NAP_US = 100
 
 
 def beacon_template():
@@ -105,16 +121,20 @@ def shm_ops(frame, timpos):
                                 (SHM_TIMBPOS, timpos), (SHM_DTIMPER, DTIM_PERIOD)))
 
 
-def run(prog, hw, sets, phy, ops, setup=None, **kw):
-    """fwmatrix.run, with setup(chip) before the host's ops."""
+def run(prog, hw, sets, phy, ops, setup=None, at="", **kw):
+    """fwmatrix.run, with setup(chip) before the op `at` begins with (the
+    initvals written by then)."""
     inits = [e for p in sets for e in vchip.load_inits(p)]
     ls = lockstep.Lockstep(prog, 100, 300000, inits, hw=hw, phy_ver=phy << 8, **kw)
-    if setup:
-        setup(ls.chip)
-    with tempfile.NamedTemporaryFile("w", suffix=".ops") as f:
-        f.write(ops)
-        f.flush()
-        ls.feed(f.name)
+    ls.chip.nap_us = NAP_US
+    cut = ops.index(at) if at else 0
+    for i, part in enumerate((ops[:cut], ops[cut:])):
+        if i and setup:
+            setup(ls.chip)
+        with tempfile.NamedTemporaryFile("w", suffix=".ops") as f:
+            f.write(part)
+            f.flush()
+            ls.feed(f.name)
     return ls
 
 
@@ -153,6 +173,8 @@ class Draft:
             written = []
 
             def setup(chip):
+                # b43 uploads the beacon after the initvals, which may write
+                # template RAM of their own
                 upload(chip, frame)
                 tpl = chip.template
                 write = tpl.write
@@ -165,9 +187,10 @@ class Draft:
                             written.append(count)
                 tpl.write = hook
 
-            ops = fwmatrix.BEACON.replace("cpu0 MAC.MCTRL val=0x04060403",
-                                          shm_ops(frame, timpos) + "cpu0 MAC.MCTRL val=0x04060403")
-            ls = run(self.prog, self.hw, self.sets, self.phy, ops, setup, tx=(20, 10, 30), mhz=80)
+            enable = "cpu0 MAC.MCTRL val=0x04060403"
+            ops = fwmatrix.BEACON.replace(enable, shm_ops(frame, timpos) + enable)
+            ls = run(self.prog, self.hw, self.sets, self.phy, ops, setup, enable,
+                     tx=(20, 10, 30), mhz=80)
             chip = ls.chip
             sent = [data for _t, fifo, data, _wm in chip.txe.sent
                     if fifo == "tpl" and len(data) == len(frame)]
@@ -205,6 +228,7 @@ class Draft:
         with tempfile.TemporaryDirectory() as tmp:
             os.symlink(os.path.abspath(self.path), os.path.join(tmp, f"ucode{self.corerev}.fw"))
             chip, _ = rxframe.setup(tmp, f"ucode{self.corerev}", self.sets, self.phy)
+        chip.nap_us = NAP_US
         if buffer:
             chip.rxe.rx_buffer = rxe.RX_BUFFER_CHIP.get(self.corerev)
         for name, _ in rxframe.CHIP_RXE:
@@ -218,6 +242,13 @@ class Draft:
             chip.tx_frames.append(chip.txe.modified(chunk or bytes(16)))
             return launch(chunk, *args, **kw)
         chip.txe.launch = hook
+        chip.tx_conds = []
+        tx_condition = chip.recorder.tx_condition
+
+        def cond(sel):
+            chip.tx_conds.append((chip.clock, sel))
+            tx_condition(sel)
+        chip.recorder.tx_condition = cond
         return chip
 
     def receive(self, chip, fc=0x0108, length=40, ra=rxframe.ME, fcs_ok=True, data=None):
@@ -262,10 +293,13 @@ class Draft:
 
     def rx_hdr(self):
         chip = self.station()
-        copy = chip.m.spr.get(rxe.SPR_RXE_COPY_LEN, 0)
-        data, pushed, _s = self.receive(chip, length=copy + 64)
-        return len(pushed) == 1 and self.header_ok(chip, data, pushed[0]) and \
-            pushed[0].rxhdr[2:4] == bytes(2)
+        _d, short, _s = self.receive(chip)
+        data, pushed, _s = self.receive(chip, length=chip.m.spr.get(rxe.SPR_RXE_COPY_LEN, 0) + 64)
+        if len(short) != 1 or len(pushed) != 1:
+            return False
+        # all but the length and mac_time as for a frame the copy holds
+        same = lambda h: h[2:16] + h[18:]
+        return self.header_ok(chip, data, pushed[0]) and same(pushed[0].rxhdr) == same(short[0].rxhdr)
 
     def rx_chip(self):
         chip = self.station(chip_rxe=True)
@@ -280,8 +314,8 @@ class Draft:
         return len(acks(sent)) == 1
 
     def rx_offset(self):
-        if self.corerev < 15:
-            raise Skip("arch5: the copy is the initvals'")
+        if self.corerev <= 10:
+            raise Skip("up to corerev 10 the copy is OpenFWWF's initvals'")
         chip = self.station()
         chip.m.spr[rxe.SPR_RXE_COPY_OFFSET] = 0x340
         chip.m.spr[rxe.SPR_RXE_COPY_LEN] = 0x20
@@ -300,6 +334,66 @@ class Draft:
         _d, _p, sent = self.receive(self.station(), data=data)
         return bool(responses(sent, 0x00C4))
 
+    def transmitter(self):
+        if self.corerev >= 40:
+            raise Skip("the TX FIFOs and header from corerev 40 are not b43's")
+        return self.station()
+
+    def tx(self):
+        chip = self.transmitter()
+        queued = [tx_queued(self.phy, cookie) for cookie in (0x1001, 0x1002)]
+        sent, status = transmit(chip, queued)
+        return [d[TXH_PLCP:TXH_PLCP + SEQ] + d[TXH_PLCP + SEQ + 2:] for _r, d in queued] == sent and \
+            [w0 >> 16 for w0, _w1 in status] == [0x1001, 0x1002] and all(w0 & TXST_ACKED for w0, _w1 in status)
+
+    def tx_noack(self):
+        chip = self.transmitter()
+        queued = [tx_queued(self.phy, 0x1001, b"\xff" * 6), tx_queued(self.phy, 0x1002)]
+        sent, status = transmit(chip, queued)
+        return [d[TXH_PLCP:TXH_PLCP + SEQ] + d[TXH_PLCP + SEQ + 2:] for _r, d in queued] == sent and \
+            [w0 >> 16 for w0, _w1 in status] == [0x1001, 0x1002] and status[1][0] & TXST_ACKED
+
+
+# The TX header b43 builds for OpenFWWF (UCODEREV 410, B43_FW_HDR_410):
+# txframe.py's format 598 without max_n_mpdus .. min_m_bytes.
+TXH_410_LEN, TXH_PLCP = 110, 104
+TXH_MAC_ACK = 0x0001
+TXST_ACKED = 0x0002             # b43's struct b43_txstatus acked, XMITSTAT_0 bit 1
+COND_TX_DONE = 0x22
+
+
+def tx_queued(phy, cookie, ra=None):
+    """(FIFO, TX header and frame) of txframe.py's data frame to the peer,
+    or to ra without an ACK wanted."""
+    ring, hdr, frame = txframe.synthetic(phy, cookie=cookie)
+    hdr = bytearray(hdr[:80] + hdr[88:])
+    if ra is not None:
+        frame = frame[:4] + ra + frame[10:]
+        hdr[38:44] = ra
+        struct.pack_into("<I", hdr, 0, struct.unpack_from("<I", hdr)[0] & ~TXH_MAC_ACK)
+    return ring, bytes(hdr) + frame
+
+
+def transmit(chip, queued, us=20000):
+    """Queue the frames, the peer acknowledging each one that wants it once
+    it has gone out; then (the frames sent from their FIFO, without the
+    sequence number the ucode puts in, the TX status words)."""
+    for ring, data in queued:
+        chip.txe.tx_frame(ring, data)
+    rings = {ring for ring, _d in queued}
+    end, acked = chip.clock + us * chip.mhz, 0
+    while chip.clock < end:
+        sent = [s for s in chip.txe.sent if s[1] in rings]
+        wanted = [s for s in sent if s[2][10:16] == rxframe.PEER]
+        done = wanted and any(sel == COND_TX_DONE and c > wanted[-1][0] for c, sel in chip.tx_conds)
+        if len(wanted) > acked and done and not chip.rxe.busy():
+            chip.rxe.rx_frame(rxe.RxFrame(txframe.ack_frame(rxframe.ME), ra_match=True, bss_match=True,
+                                          plcp_us=10, air_us=34), at=chip.clock + 16 * chip.mhz)
+            acked = len(wanted)
+        chip.wait(10, 300000)
+    sent = [data[:SEQ] + data[SEQ + 2:] for _t, f, data, _w in chip.txe.sent if f in rings]
+    return sent, [s.words for s in chip.txe.status]
+
 
 def responses(sent, fc):
     """The frames launched to the peer with this frame control."""
@@ -311,7 +405,7 @@ def acks(sent):
 
 
 CHECKS = ("boot", "beacon", "template", "seq", "tim", "rx", "rx-fcs", "rx-other", "rx-long",
-          "rx-hdr", "rx-chip", "rx-ver", "rx-ack", "rx-offset", "rts")
+          "rx-hdr", "rx-chip", "rx-ver", "rx-ack", "rx-offset", "rts", "tx", "tx-noack")
 
 
 def verdict(d, check):
