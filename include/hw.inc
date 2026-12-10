@@ -166,6 +166,46 @@ suspend_handshake MACRO
 rxe:	jnzx	0, RXE_SUSPEND_BIT, RXE_FIFOCTL1, 0x000, rxe
 	ENDM
 
+// At every MAC enable on arch15, whatever offset and length the vendor
+// initvals left: the RX copy from SHM_RXHEADER up to the RX header, with
+// SPR_BASE1 at the frame's first word in it (family.inc), and from
+// corerev 40 the RX DMA. On arch5 the initvals set the copy and init sets
+// SPR_BASE1.
+rx_resume MACRO tmp:=<r63>
+	LOCAL lead, done
+IF FAMILY GE 15
+	mov	SHM_RXHEADER, SPR_RXE_Copy_Offset
+	mov	SHM_RXHEADER, SPR_BASE1
+	je	[SHM_PHYTYPE], PHYTYPE_HT, lead
+	je	[SHM_PHYTYPE], PHYTYPE_LCN40, lead
+	jne	[SHM_PHYTYPE], PHYTYPE_AC, done
+lead:	add	SPR_BASE1, 0x001, SPR_BASE1
+done:	mov	SHM_RXHDR, tmp
+	sub	tmp, SPR_BASE1, SPR_RXE_Copy_Length
+	sl	SPR_RXE_Copy_Length, 0x001, SPR_RXE_Copy_Length
+ENDIF
+IF FAMILY GE 40
+	orx	0, 0, 0x001, RXE_DMA, RXE_DMA
+ENDIF
+	ENDM
+
+// The MAC header is in: FIFOCTL1 with the pad bit of pad (OpenFWWF's write
+// there), and from corerev 24 the RX buffer's release, after which the frame
+// streams on to the FIFO as it arrives.
+rx_release MACRO pad:REQ
+	orx	0, 5, pad, RXE_RELEASE, SPR_RXE_FIFOCTL1
+	ENDM
+
+// From corerev 40, before the RA and BSS match conditions are tested: the
+// AMT lookup of the frame's addresses.
+rx_lookup MACRO
+	LOCAL done
+IF FAMILY GE 40
+	mov	0x001, RXE_LOOKUP
+done:	jzx	0, 0, RXE_LOOKUP_DONE, 0x000, done
+ENDIF
+	ENDM
+
 // arch15: the core control request is held while the PHY clock runs. The
 // vendor ucode (corerev 16..42) requests it right after enabling the PHY
 // clock at init and after a wake-up, and releases it where it stops the PHY

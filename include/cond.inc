@@ -87,8 +87,13 @@ COND_PSM MACRO bit
 
 /* RCM condition register */
 CONDREG_RCM	EQU 6
+IF @CoreRev LT 40
 COND_RX_RAMATCH	EQU EXTCOND(CONDREG_RCM, 0) /* RX RA match */
 COND_RX_BSSMATCH	EQU EXTCOND(CONDREG_RCM, 6) /* RX BSS match */
+ELSE
+COND_RX_RAMATCH	EQU EXTCOND(CONDREG_RCM, 1) /* the RA in the AMT's SELF row */
+COND_RX_BSSMATCH	EQU EXTCOND(CONDREG_RCM, 3) /* addr3 in a BSSID row, or broadcast */
+ENDIF
 
 /* Condition register 7 */
 CONDREG_7	EQU 7

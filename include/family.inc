@@ -7,6 +7,24 @@
 //   24..39   arch15  as above                        spr030/spr031          as above
 //   40..     arch15  bit 14 start/busy, 13 read      spr030/spr031          0x8001/0x8000 in spr320
 //
+//   corerev  template RAM, RX
+//   5..14    TX pointer (spr0A6) in bytes; the RX copy as the initvals set it,
+//            RA and BSS match as conditions 0x60 and 0x66
+//   15..23   TX pointer in 4-byte cells; the RX copy set at every MAC enable,
+//            from SHM_RXHEADER up to the RX header (SHM_RXHDR)
+//   24..39   as above; the RX buffer released at the MAC header (FIFOCTL1
+//            bit 7), without which the BCM43217 (corerev 30) cuts a frame
+//            at 383 bytes
+//   40..     as above; the TIM's cells through spr0B2 (bit 1 reads, bit 0
+//            writes, each clears when done), the push to the host with the
+//            RX DMA on (spr290 bit 0), the address match through the AMT
+//            lookup (command 1 in spr260, then wait for spr271
+//            bit 0), conditions 0x61, 0x63
+//
+// From corerev 40 condition 0x63 also holds for a broadcast addr3. With the
+// HT, LCN40 and AC PHYs the frame starts a word into the RX copy (rxe.py's
+// copy_lead(), ucode26/29/33/40/42).
+//
 // Revisions other than 5, 11, 16, 22, 24, 26, 29, 30, 40, 42, 49 get the
 // profile of their generation without having been read from a ucode.
 
@@ -74,6 +92,19 @@ ENDIF
 
 RXE_FIFOCTL1	EQU spr004
 RXE_SUSPEND_BIT	EQU 2			/* set before a MAC suspend, the hardware clears it */
+IF FAMILY GE 24
+RXE_RELEASE	EQU 0x080		/* the frame leaves the RX buffer as it arrives */
+ELSE
+RXE_RELEASE	EQU 0x000
+ENDIF
+IF FAMILY GE 40
+RXE_LOOKUP	EQU spr260
+RXE_LOOKUP_DONE	EQU spr271
+RXE_DMA		EQU spr290
+ENDIF
+PHYTYPE_HT	EQU 0x7			/* b43's B43_PHYTYPE_* */
+PHYTYPE_LCN40	EQU 0xA
+PHYTYPE_AC	EQU 0xB
 IF FAMILY GE 15
 CORECTL		EQU spr078		/* brcmsmac psm_corectlsts */
 CORECTL_REQ_BIT	EQU 5

@@ -916,6 +916,7 @@ INCLUDE "hw.inc"
 		jext	COND_RX_COMPLETE, header_received /* Go on since rx was complete or frame length is >= 38 bytes (PLCP + MAC Header) */
 		jl	SPR_RXE_FRAMELEN, 0x026, wait_for_header_to_be_received
 	header_received:
+		rx_lookup
 		mov	0, [SHM_RXHDR_MACST_LOW] /* rx_hdr.RxStatus1 = 0x0000 */
 		mov	0, [SHM_RXHDR_MACST_HIGH] /* rx_hdr.RxStatus2 = 0x0000 */
 		jl      SPR_RXE_FRAMELEN, 0x010, rx_too_short /* Shortest frame must be at least 16 bytes (PLCP + 10 bytes (CTS,ACK)) */
@@ -936,7 +937,7 @@ INCLUDE "hw.inc"
 		jzx	1, 5, [0x00,off5], 0x000, not_qos_data /* if (!(mem[offs5 + 0x0] & 0x60)) goto not_qos_data -- in case a non regular ack is needed */
 		orx	0, 13, 0x001, GLOBAL_FLAGS_REG3, GLOBAL_FLAGS_REG3 /* GLOBAL_FLAGS_REG3 = NOT_REGULAR_ACK | (GLOBAL_FLAGS_REG3 & ~NOT_REGULAR_ACK) */
 	not_qos_data:
-		orx	0, 5, GP_REG6, 0x000, SPR_RXE_FIFOCTL1 /* SPR_RXE_FIFOCTL1 = ((GP_REG6<<5) | (GP_REG6>>11)) & 0x20 -- maybe we must forward frames if we are a WDS (??), bit 0x20 will be set with strange combination of qos and wds type, e.g., with no qos data and !wds it is cleared */
+		rx_release	GP_REG6 /* SPR_RXE_FIFOCTL1 = ((GP_REG6<<5) | (GP_REG6>>11)) & 0x20 | RXE_RELEASE -- maybe we must forward frames if we are a WDS (??), bit 0x20 will be set with strange combination of qos and wds type, e.g., with no qos data and !wds it is cleared */
 		jext	COND_RX_RAMATCH, rx_plcp_and_ra_match /* If the frame wasn't sent to me update NAV else goto rx_plcp_and_ra_match */
 		jnzx	0, 15, [RX_FRAME_DURATION,off1], 0x000, check_frame_version_validity /* if (mem[rx_frame_offs + FR_OFFS_DURID] & 0x8000) */
 		or	[RX_FRAME_DURATION,off1], 0x000, SPR_NAV_ALLOCATION /* SPR_NAV_ALLOCATION = mem[rx_frame_offs + FR_OFFS_DURID] */
@@ -1278,6 +1279,7 @@ INCLUDE "hw.inc"
 	wait_for_mac_to_disable:
 		jnext	COND_MACEN, wait_for_mac_to_disable
 		mov	0x0002, [SHM_UCODESTAT] /* shm_debug_status = DBGST_ACTIVE */
+		rx_resume
 		srx	0, 15, SPR_MAC_CTLHI, 0x000, GLOBAL_FLAGS_REG1 /* GLOBAL_FLAGS_REG1 = ((SPR_MAC_Control_High) >> 15) & GMODE */
 		mov	0x0301, SPR_WEP_0x50 /* SPR_WEP_0x50 = 0x0301 */
 		mov	0x8300, SPR_WEP_CTL /* Disable hardware crypto */
